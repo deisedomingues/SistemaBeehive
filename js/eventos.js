@@ -368,25 +368,54 @@ async function carregarConvites() {
     return;
   }
 
-  const { data, error } = await supabase
-    .from("evento_convite_aluno")
-    .select(`
-      evento_id,
-      aluno_id,
-      visualizado
-    `)
-    .in("evento_id", idsEventos);
+  /*
+    O Data API do Supabase limita a quantidade de linhas retornadas por
+    consulta (normalmente 1.000). Como esta tela reúne convites de todos os
+    eventos, uma única consulta fazia os eventos mais recentes aparecerem
+    com zero convidados quando a tabela ultrapassava esse limite.
 
-  if (error) {
-    console.error("Erro ao carregar convites:", error);
-    mostrarMensagem(
-      "Os eventos foram carregados, mas houve erro ao buscar os convites dos alunos.",
-      "erro"
-    );
-    return;
+    Buscamos em páginas ordenadas pelo ID para garantir que todos os convites
+    sejam contabilizados, sem depender do limite máximo de uma requisição.
+  */
+  const tamanhoPagina = 1000;
+  const todosOsConvites = [];
+  let inicio = 0;
+
+  while (true) {
+    const fim = inicio + tamanhoPagina - 1;
+
+    const { data, error } = await supabase
+      .from("evento_convite_aluno")
+      .select(`
+        id,
+        evento_id,
+        aluno_id,
+        visualizado
+      `)
+      .in("evento_id", idsEventos)
+      .order("id", { ascending: true })
+      .range(inicio, fim);
+
+    if (error) {
+      console.error("Erro ao carregar convites:", error);
+      mostrarMensagem(
+        "Os eventos foram carregados, mas houve erro ao buscar os convites dos alunos.",
+        "erro"
+      );
+      return;
+    }
+
+    const pagina = data || [];
+    todosOsConvites.push(...pagina);
+
+    if (pagina.length < tamanhoPagina) {
+      break;
+    }
+
+    inicio += tamanhoPagina;
   }
 
-  for (const item of data || []) {
+  for (const item of todosOsConvites) {
     if (!convitesPorEvento[item.evento_id]) {
       convitesPorEvento[item.evento_id] = {
         total: 0,
