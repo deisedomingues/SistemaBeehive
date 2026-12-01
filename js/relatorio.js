@@ -11,6 +11,12 @@ const msg = document.getElementById("msg");
 
 const tipoRelatorio = document.getElementById("tipoRelatorio");
 const selectEmpresa = document.getElementById("empresaparceira");
+const selectPessoa = document.getElementById("pessoaRelatorio");
+const campoEmpresa = document.getElementById("campoEmpresa");
+const campoPessoa = document.getElementById("campoPessoa");
+const rotuloPessoa = document.getElementById("rotuloPessoa");
+const opcoesEmpresa = document.getElementById("opcoesEmpresa");
+const btnGerar = form.querySelector('button[type="submit"]');
 const inicioInput = document.getElementById("inicio");
 const fimInput = document.getElementById("fim");
 const textoDeclaracao = document.getElementById("textoDeclaracao");
@@ -42,11 +48,14 @@ btnSair.addEventListener("click", async () => {
   }
 });
 
+let tempoMensagem;
+
 function mostrarMensagem(texto, ok = true) {
   msg.textContent = texto;
   msg.className = `msg-box show ${ok ? "ok" : "erro"} no-print`;
 
-  setTimeout(() => {
+  clearTimeout(tempoMensagem);
+  tempoMensagem = setTimeout(() => {
     msg.className = "msg-box no-print";
     msg.textContent = "";
   }, 3000);
@@ -119,7 +128,7 @@ function atualizarTextoModelo() {
 
   if (tipoRelatorio.value === "professor") {
     textoDeclaracao.value =
-      "Apresentamos, para os devidos fins, o demonstrativo de aulas ministradas no período informado, com base nos registros oficiais da escola.";
+      "Apresentamos, para os devidos fins, o demonstrativo de aulas registradas no período informado, com base nos registros oficiais da escola.";
     textoDeclaracao.readOnly = true;
     return;
   }
@@ -332,15 +341,69 @@ async function carregarAlunosEmpresaNaChecklist(cnpj) {
     .join("");
 }
 
-tipoRelatorio.addEventListener("change", () => {
-  atualizarTextoModelo();
+async function consultarTodasPaginas(criarConsulta) {
+  const registros = [];
+  const tamanhoPagina = 500;
 
-  if (tipoRelatorio.value !== "empresa") {
-    mostrarMensagem(
-      "Nesta etapa, o documento oficial completo está pronto para relatório por empresa.",
-      false
-    );
+  for (let inicio = 0; ; inicio += tamanhoPagina) {
+    const { data, error } = await criarConsulta().range(inicio, inicio + tamanhoPagina - 1);
+    if (error) throw error;
+
+    registros.push(...data);
+    if (data.length < tamanhoPagina) return registros;
   }
+}
+
+let versaoListaPessoas = 0;
+let versaoFiltros = 0;
+let gerando = false;
+
+function atualizarBotaoGerar() {
+  btnGerar.disabled = gerando || (tipoRelatorio.value !== "empresa" && selectPessoa.disabled);
+}
+
+tipoRelatorio.addEventListener("change", async () => {
+  const versao = ++versaoListaPessoas;
+  const tipo = tipoRelatorio.value;
+  const empresa = tipo === "empresa";
+  const professor = tipo === "professor";
+
+  atualizarTextoModelo();
+  campoEmpresa.style.display = empresa ? "" : "none";
+  opcoesEmpresa.style.display = empresa ? "" : "none";
+  selectEmpresa.disabled = !empresa;
+  campoPessoa.style.display = empresa ? "none" : "";
+  selectPessoa.required = !empresa;
+  selectPessoa.disabled = true;
+  atualizarBotaoGerar();
+
+  if (empresa) return;
+
+  rotuloPessoa.textContent = professor ? "Professor(a)" : "Aluno(a)";
+  limparSelect(selectPessoa, "Carregando...");
+
+  try {
+    const pessoas = await consultarTodasPaginas(() =>
+      supabase.from(tipo).select("id, nome").order("nome").order("id")
+    );
+    if (versao !== versaoListaPessoas) return;
+
+    limparSelect(selectPessoa, pessoas.length ? "Selecione um nome" : "Nenhum cadastro encontrado");
+    pessoas.forEach(({ id, nome }) => selectPessoa.add(new Option(nome || "Sem nome", id)));
+    selectPessoa.disabled = pessoas.length === 0;
+  } catch (error) {
+    if (versao !== versaoListaPessoas) return;
+    console.error(error);
+    limparSelect(selectPessoa, "Erro ao carregar nomes");
+    mostrarMensagem("Não foi possível carregar os nomes. Troque o tipo de relatório para tentar novamente.", false);
+  } finally {
+    atualizarBotaoGerar();
+  }
+});
+
+form.addEventListener("input", () => {
+  versaoFiltros++;
+  esconderRelatorio();
 });
 
 selectEmpresa.addEventListener("change", async () => {
@@ -358,86 +421,53 @@ btnImprimir.addEventListener("click", () => {
   window.print();
 });
 
-async function gerarDocumentoEmpresa({ empresaCnpj, inicio, fim }) {
-  const nomeEmpresaSelecionada =
-    selectEmpresa.options[selectEmpresa.selectedIndex]?.text || "Empresa";
+async function consultarAulas({ tipo, pessoaId, inicio, fim }) {
+  return consultarTodasPaginas(() => {
+    const matricula = tipo === "aluno" ? "matricula:matricula_id!inner" : "matricula:matricula_id";
+    const consulta = supabase
+      .from("aula")
+      .select(`
+        id, status, data_aula, justificativa, aula_gravada, aula_original_id,
+        matricula_id, grupo_aula_id,
+        professorAula:professor_id ( nome ),
+        ${matricula} (
+          id, aluno_id, empresa_cnpj,
+          aluno:aluno_id ( id, nome, empresa_cnpj ),
+          materia:materia_id ( nome ),
+          modulo:modulo_id ( nome ),
+          professor:professor_id ( nome )
+        )
+      `)
+      .gte("data_aula", inicio)
+      .lte("data_aula", fim)
+      .order("data_aula")
+      .order("id");
 
-  const { data, error } = await supabase
-    .from("aula")
-    .select(`
-      id,
-      status,
-      data_aula,
-      justificativa,
-      aula_gravada,
-      aula_original_id,
-      matricula_id,
-      matricula:matricula_id (
-        id,
-        empresa_cnpj,
-        aluno:aluno_id (
-          id,
-          nome,
-          empresa_cnpj
-        ),
-        materia:materia_id ( nome ),
-        modulo:modulo_id ( nome ),
-        professor:professor_id ( nome )
-      )
-    `)
-    .gte("data_aula", inicio)
-    .lte("data_aula", fim)
-    .order("data_aula", { ascending: true });
-
-  if (error) {
-    console.error(error);
-    mostrarMensagem("Erro ao gerar relatório.", false);
-    return;
-  }
-
-  if (!data || data.length === 0) {
-    mostrarMensagem("Nenhuma aula encontrada no período.", false);
-    return;
-  }
-
-  const mapaAulasPorId = {};
-
-  data.forEach((aula) => {
-    mapaAulasPorId[aula.id] = aula;
+    if (tipo === "professor") return consulta.eq("professor_id", pessoaId);
+    if (tipo === "aluno") return consulta.eq("matricula.aluno_id", pessoaId);
+    return consulta;
   });
+}
 
-  /*
-    Aqui estava o problema principal.
+async function mapearAulasOriginais(aulas) {
+  const mapa = Object.fromEntries(aulas.map((aula) => [aula.id, aula]));
+  const ids = [...new Set(aulas.filter((aula) => statusEhReposicao(aula.status))
+    .map((aula) => aula.aula_original_id)
+    .filter((id) => id && !mapa[id]))];
 
-    Antes:
-    aula.matricula.empresa_cnpj === empresaCnpj
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase
+      .from("aula")
+      .select("id, data_aula")
+      .in("id", ids.slice(i, i + 100));
+    if (error) throw error;
 
-    Agora:
-    verifica matrícula OU aluno.
-  */
-  let filtrados = data.filter((aula) => {
-    const cnpjDaAula = obterCnpjEmpresaDaAula(aula);
-    return cnpjDaAula === empresaCnpj;
-  });
-
-  if (obterModoAlunosEmpresa() === "selecionados") {
-    const idsSelecionados = obterIdsAlunosSelecionadosEmpresa();
-
-    if (idsSelecionados.length === 0) {
-      mostrarMensagem("Selecione pelo menos um aluno da empresa.", false);
-      return;
-    }
-
-    filtrados = filtrados.filter((aula) =>
-      idsSelecionados.includes(Number(aula?.matricula?.aluno?.id))
-    );
+    data.forEach((aula) => { mapa[aula.id] = aula; });
   }
+  return mapa;
+}
 
-  if (filtrados.length === 0) {
-    mostrarMensagem("Nenhum registro encontrado com os filtros informados.", false);
-    return;
-  }
-
+function montarFrequencia(filtrados, mapaAulasPorId, tipo) {
   const grupos = {};
 
   filtrados.forEach((aula) => {
@@ -484,13 +514,6 @@ async function gerarDocumentoEmpresa({ empresaCnpj, inicio, fim }) {
       grupo.canceladasEscola++;
     }
 
-    if (status === "Trancada") {
-      /*
-        Mantive separado visualmente apenas nos registros/ocorrências.
-        Se quiser, depois podemos criar um contador próprio para trancamentos.
-      */
-    }
-
     if (statusEhReposicao(status)) {
       grupo.reposicoesRealizadas++;
     }
@@ -503,7 +526,14 @@ async function gerarDocumentoEmpresa({ empresaCnpj, inicio, fim }) {
       grupo.aulasGravadasPorAusencia++;
     }
 
-    grupo.ocorrencias.push(montarLinhaOcorrencia(aula, mapaAulasPorId));
+    const ocorrencia = montarLinhaOcorrencia(aula, mapaAulasPorId);
+    const professorAula = aula.professorAula?.nome;
+    const detalhes = [ocorrencia];
+    if (tipo === "aluno") {
+      if (professorAula) detalhes.push(`Professor(a): ${professorAula}`);
+      if (aulaFoiGravada(aula)) detalhes.push("Gravada");
+    }
+    grupo.ocorrencias.push(detalhes.join(" · "));
   });
 
   const lista = Object.values(grupos).sort((a, b) => {
@@ -513,9 +543,7 @@ async function gerarDocumentoEmpresa({ empresaCnpj, inicio, fim }) {
     return a.curso.localeCompare(b.curso, "pt-BR");
   });
 
-  const observacaoDigitada = observacaoComplementar.value.trim();
-
-  const observacoesFixas = `
+  const observacoes = `
     <p>
       * Presenças no horário regular são as aulas em que o aluno compareceu no dia e horário programados.
       Presenças consideradas na frequência incluem as presenças no horário regular, as reposições realizadas e as aulas canceladas pela escola, pois estas não devem prejudicar a frequência do aluno.
@@ -524,8 +552,6 @@ async function gerarDocumentoEmpresa({ empresaCnpj, inicio, fim }) {
       * Aulas gravadas por ausência do aluno indicam aulas em que o aluno faltou, mas recebeu acesso à gravação disponibilizada pela escola.
     </p>
   `;
-
-  const dataExtensa = formatarDataExtensa(new Date());
 
   const blocosAlunos = lista
     .map((aluno) => {
@@ -549,7 +575,7 @@ async function gerarDocumentoEmpresa({ empresaCnpj, inicio, fim }) {
 
           <div class="grade-info-aluno-documento">
             <p><strong>Curso:</strong> ${escapeHtml(aluno.curso)}</p>
-            <p><strong>Professor(a):</strong> ${escapeHtml(aluno.professor)}</p>
+            <p><strong>${tipo === "aluno" ? "Professor(a) da matrícula" : "Professor(a)"}:</strong> ${escapeHtml(aluno.professor)}</p>
             <p><strong>Módulo atual:</strong> ${escapeHtml(aluno.modulo)}</p>
             <p><strong>Total de aulas:</strong> ${aluno.aulasPrevistas}</p>
 
@@ -575,6 +601,63 @@ async function gerarDocumentoEmpresa({ empresaCnpj, inicio, fim }) {
     })
     .join("");
 
+  return { blocos: blocosAlunos, observacoes };
+}
+
+function montarDemonstrativoProfessor(aulas, mapaAulasPorId) {
+  const sessoes = new Map();
+  const alunos = new Set();
+
+  for (const aula of aulas) {
+    const chave = aula.grupo_aula_id
+      ? `${aula.data_aula}-grupo-${aula.grupo_aula_id}`
+      : aula.id;
+    if (!sessoes.has(chave)) sessoes.set(chave, []);
+    sessoes.get(chave).push(aula);
+
+    const alunoId = aula.matricula?.aluno_id;
+    if (alunoId) alunos.add(alunoId);
+  }
+
+  const blocos = [...sessoes.values()].map((registros) => {
+    const aula = registros[0];
+    const participantes = registros.map((registro) => {
+      const nome = registro.matricula?.aluno?.nome || "Aluno não identificado";
+      const curso = registro.matricula?.materia?.nome;
+      const detalhes = [
+        nome,
+        curso,
+        montarLinhaOcorrencia(registro, mapaAulasPorId),
+        aulaFoiGravada(registro) ? "Gravada" : ""
+      ].filter(Boolean).join(" · ");
+      return `<p>${escapeHtml(detalhes)}</p>`;
+    }).join("");
+
+    return `
+      <section class="bloco-aluno-documento">
+        <div class="titulo-aluno-documento">
+          <strong>${formatarDataBR(aula.data_aula)}${aula.grupo_aula_id ? " · Aula coletiva" : ""}</strong>
+        </div>
+        <div class="ocorrencias-documento">${participantes}</div>
+      </section>
+    `;
+  }).join("");
+
+  const observacoes = "<p>Os registros incluem cancelamentos e trancamentos. Uma aula coletiva com o mesmo identificador de grupo na mesma data é contada uma vez.</p>";
+  const resumo = `<p><strong>Aulas registradas:</strong> ${sessoes.size}</p>
+    <p><strong>Alunos com registros:</strong> ${alunos.size}</p>`;
+
+  return { blocos, observacoes, resumo };
+}
+
+function renderizarDocumento({ tipo, nome, inicio, fim, observacaoDigitada, declaracao, blocos, observacoes, resumo = "" }) {
+  const titulos = {
+    empresa: "RELATÓRIO DE FREQUÊNCIA",
+    aluno: "RELATÓRIO DE FREQUÊNCIA DO ALUNO",
+    professor: "RELATÓRIO DE AULAS POR PROFESSOR"
+  };
+  const rotulos = { empresa: "Empresa", aluno: "Aluno(a)", professor: "Professor(a)" };
+
   documentoRelatorio.innerHTML = `
     <section class="pagina-documento pagina-quebra">
       <div class="cabecalho-documento">
@@ -590,11 +673,11 @@ async function gerarDocumentoEmpresa({ empresaCnpj, inicio, fim }) {
         </div>
 
         <div class="titulo-documento-wrap">
-          <h1>RELATÓRIO DE FREQUÊNCIA</h1>
+          <h1>${titulos[tipo]}</h1>
         </div>
 
         <p class="texto-declaracao-documento">
-          ${escapeHtml(textoDeclaracao.value)}
+          ${escapeHtml(declaracao)}
         </p>
 
         <div class="texto-observacao-documento">
@@ -603,21 +686,22 @@ async function gerarDocumentoEmpresa({ empresaCnpj, inicio, fim }) {
               ? `<p><strong>Observação complementar:</strong> ${escapeHtml(observacaoDigitada)}</p>`
               : ""
           }
-          ${observacoesFixas}
+          ${observacoes}
         </div>
 
         <div class="resumo-geral-documento">
-          <p><strong>Empresa:</strong> ${escapeHtml(nomeEmpresaSelecionada)}</p>
+          <p><strong>${rotulos[tipo]}:</strong> ${escapeHtml(nome)}</p>
           <p><strong>Período:</strong> de ${formatarDataBR(inicio)} até ${formatarDataBR(fim)}</p>
+          ${resumo}
         </div>
       </div>
 
       <div class="lista-alunos-documento">
-        ${blocosAlunos}
+        ${blocos}
       </div>
 
       <div class="rodape-documento">
-        <p>${dataExtensa}</p>
+        <p>${formatarDataExtensa()}</p>
         <div class="assinatura-documento">
           <div class="linha-assinatura"></div>
           <p>Gretha Mayer Camargo – Diretora Pedagógica</p>
@@ -632,29 +716,22 @@ async function gerarDocumentoEmpresa({ empresaCnpj, inicio, fim }) {
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (gerando) return;
 
   esconderRelatorio();
 
   const tipo = tipoRelatorio.value;
-  const empresaCnpj = selectEmpresa.value;
+  const select = tipo === "empresa" ? selectEmpresa : selectPessoa;
+  const nome = select.selectedOptions[0]?.text;
+  const pessoaId = select.value;
   const inicio = inicioInput.value;
   const fim = fimInput.value;
+  const declaracao = textoDeclaracao.value;
+  const observacaoDigitada = observacaoComplementar.value.trim();
+  const versao = versaoFiltros;
 
-  if (tipo !== "empresa") {
-    mostrarMensagem(
-      "Nesta versão, o documento oficial completo foi montado para relatório por empresa.",
-      false
-    );
-    return;
-  }
-
-  if (!empresaCnpj) {
-    mostrarMensagem("Selecione a empresa.", false);
-    return;
-  }
-
-  if (!inicio || !fim) {
-    mostrarMensagem("Selecione o período.", false);
+  if (!pessoaId || !inicio || !fim) {
+    mostrarMensagem("Preencha os filtros do relatório.", false);
     return;
   }
 
@@ -663,11 +740,46 @@ form.addEventListener("submit", async (e) => {
     return;
   }
 
-  await gerarDocumentoEmpresa({
-    empresaCnpj,
-    inicio,
-    fim
-  });
+  const selecionarAlunos = tipo === "empresa" && obterModoAlunosEmpresa() === "selecionados";
+  const idsSelecionados = new Set(obterIdsAlunosSelecionadosEmpresa());
+  if (selecionarAlunos && !idsSelecionados.size) {
+    mostrarMensagem("Selecione pelo menos um aluno da empresa.", false);
+    return;
+  }
+
+  gerando = true;
+  atualizarBotaoGerar();
+  mostrarMensagem("Gerando documento...");
+
+  try {
+    const aulas = await consultarAulas({ tipo, pessoaId, inicio, fim });
+    if (versao !== versaoFiltros) return;
+
+    const filtrados = tipo === "empresa"
+      ? aulas.filter((aula) => obterCnpjEmpresaDaAula(aula) === pessoaId
+          && (!selecionarAlunos || idsSelecionados.has(Number(aula.matricula?.aluno?.id))))
+      : aulas;
+
+    if (!filtrados.length) {
+      mostrarMensagem("Nenhum registro encontrado com os filtros informados.", false);
+      return;
+    }
+
+    const mapaAulasPorId = await mapearAulasOriginais(filtrados);
+    if (versao !== versaoFiltros) return;
+
+    const conteudo = tipo === "professor"
+      ? montarDemonstrativoProfessor(filtrados, mapaAulasPorId)
+      : montarFrequencia(filtrados, mapaAulasPorId, tipo);
+
+    renderizarDocumento({ tipo, nome, inicio, fim, declaracao, observacaoDigitada, ...conteudo });
+  } catch (error) {
+    console.error(error);
+    if (versao === versaoFiltros) mostrarMensagem("Não foi possível gerar o relatório. Tente novamente.", false);
+  } finally {
+    gerando = false;
+    atualizarBotaoGerar();
+  }
 });
 
 await carregarEmpresas();

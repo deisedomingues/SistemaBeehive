@@ -21,16 +21,16 @@
       <p class="rotulo-admin">Área administrativa</p>
       <h1>Relatório oficial</h1>
       <p class="subtitulo-admin">
-        Gere um relatório formal da Beehive para envio à empresa.
+        Gere um relatório formal da Beehive por empresa, professor ou aluno.
       </p>
     </section>
 
-    <div id="msg" class="msg-box no-print"></div>
+    <div id="msg" role="status" class="msg-box no-print"></div>
 
     <section class="card-relatorio-filtros no-print">
       <div class="cabecalho-bloco-relatorio">
         <h2>Filtros do relatório</h2>
-        <p>Escolha a empresa, o período e os alunos que devem aparecer no documento.</p>
+        <p>Escolha o tipo de relatório, a pessoa ou empresa e o período.</p>
       </div>
 
       <form id="form-relatorio" class="form-relatorio-admin">
@@ -39,16 +39,21 @@
             <span>Tipo de relatório</span>
             <select id="tipoRelatorio">
               <option value="empresa">Relatório por empresa</option>
-              <option value="professor">Relatório por professor (em breve)</option>
-              <option value="aluno">Relatório por aluno (em breve)</option>
+              <option value="professor">Relatório por professor</option>
+              <option value="aluno">Relatório por aluno</option>
             </select>
           </label>
 
-          <label class="campo-relatorio">
+          <label class="campo-relatorio" id="campoEmpresa">
             <span>Empresa parceira</span>
             <select id="empresaparceira" required>
               <option value="">Selecione a empresa</option>
             </select>
+          </label>
+
+          <label class="campo-relatorio" id="campoPessoa" style="display:none;">
+            <span id="rotuloPessoa">Professor(a)</span>
+            <select id="pessoaRelatorio" disabled></select>
           </label>
 
           <label class="campo-relatorio">
@@ -62,7 +67,7 @@
           </label>
         </div>
 
-        <div class="bloco-opcoes-relatorio espacamento-bloco-relatorio">
+        <div id="opcoesEmpresa" class="bloco-opcoes-relatorio espacamento-bloco-relatorio">
           <div class="linha-opcao-relatorio">
             <strong>Alunos da empresa</strong>
             <p>Escolha se deseja gerar o documento com todos os alunos da empresa ou apenas com alguns nomes.</p>
@@ -94,7 +99,7 @@
         <div class="bloco-opcoes-relatorio espacamento-bloco-relatorio">
           <div class="linha-opcao-relatorio">
             <strong>Texto institucional</strong>
-            <p>O texto base é preenchido automaticamente para relatório por empresa.</p>
+            <p>O texto é preenchido automaticamente conforme o tipo de relatório.</p>
           </div>
 
           <label class="campo-relatorio campo-relatorio-full">
