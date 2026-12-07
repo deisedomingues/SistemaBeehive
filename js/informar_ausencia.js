@@ -49,7 +49,7 @@ const LIMITE_AULAS = 8;
 const DIAS_PARA_PROCURAR = 45;
 
 
-const PRAZO_REPOSICAO_MINUTOS = 10;
+const PRAZO_REPOSICAO_MINUTOS = 15;
 
 /* =====================================================
    4) MENSAGENS
@@ -466,9 +466,12 @@ function montarProximasAulas() {
                         horario.hora_inicio
                     );
 
+                const fimDoMinutoDeInicio =
+                    inicio.getTime() + 60000;
+
                 if (
-                    inicio.getTime() <=
-                    agora.getTime()
+                    agora.getTime() >=
+                    fimDoMinutoDeInicio
                 ) {
                     return;
                 }
@@ -615,6 +618,24 @@ function calcularAntecedenciaMinutos(
             inicio.getTime() -
             agora.getTime()
         ) / 60000
+    );
+}
+
+function podeInformarAusencia(
+    aula
+) {
+    const inicio =
+        criarDataHoraLocal(
+            aula.data_aula,
+            aula.hora_inicio
+        );
+
+    const fimDoMinutoDeInicio =
+        inicio.getTime() + 60000;
+
+    return (
+        new Date().getTime() <
+        fimDoMinutoDeInicio
     );
 }
 
@@ -1106,7 +1127,7 @@ function abrirOpcoes(
                 ` : `
                     <strong>O prazo para solicitar reposição já expirou.</strong>
                     <br><br>
-                    Como faltam menos de 10 minutos para o início da aula,
+                    Como faltam menos de 15 minutos para o início da aula,
                     não é mais possível solicitar reposição.
                     Sua aula será gravada e disponibilizada na sua playlist do YouTube.
                 `}
@@ -1322,6 +1343,19 @@ async function registrarAviso(
     botao
 ) {
     esconderMensagem();
+
+    if (
+        !podeInformarAusencia(
+            aula
+        )
+    ) {
+        mostrarMensagem(
+            "O horário para informar ausência nesta aula já terminou.",
+            false
+        );
+
+        return;
+    }
 
     const antecedencia =
         calcularAntecedenciaMinutos(
