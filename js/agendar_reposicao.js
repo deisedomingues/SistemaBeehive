@@ -1439,34 +1439,28 @@ function ativarEscolhaHorario() {
           return;
         }
 
-        const payload = {
-          horario_reposicao_id: horarioId,
-          aluno_id: alunoAtual.id,
-          matricula_id: matriculaSelecionada.id,
-          aula_id: tipoAgendamentoSelecionado === "Reposição" ? aulaSelecionadaId : null,
-          cancelado: false,
-          tem_custo: geraCobranca,
-          motivo_custo: motivoCusto,
-          tipo_agendamento: tipoAgendamentoSelecionado,
-          observacao_aluno: observacaoAluno,
-          status_agendamento: "Agendado"
-        };
+        // O banco valida a matrícula, bloqueia o horário durante a reserva e
+        // cria o agendamento em uma única transação. Assim não existe o risco
+        // de duas pessoas reservarem o mesmo horário ou de o horário ficar
+        // ocupado sem um agendamento correspondente.
+        const { error: erroAgendamento } = await supabase.rpc(
+          "agendar_reposicao_segura",
+          {
+            p_horario_reposicao_id: horarioId,
+            p_matricula_id: matriculaSelecionada.id,
+            p_aula_id:
+              tipoAgendamentoSelecionado === "Reposição"
+                ? aulaSelecionadaId
+                : null,
+            p_tipo_agendamento: tipoAgendamentoSelecionado,
+            p_tem_custo: geraCobranca,
+            p_motivo_custo: motivoCusto,
+            p_observacao_aluno: observacaoAluno
+          }
+        );
 
-        const { error: erroInsert } = await supabase
-          .from("reposicao_agendada")
-          .insert(payload);
-
-        if (erroInsert) {
-          throw erroInsert;
-        }
-
-        const { error: erroUpdate } = await supabase
-          .from("horarios_reposicao")
-          .update({ disponivel: false })
-          .eq("id", horarioId);
-
-        if (erroUpdate) {
-          throw erroUpdate;
+        if (erroAgendamento) {
+          throw erroAgendamento;
         }
 
         if (tipoAgendamentoSelecionado === "Reposição") {

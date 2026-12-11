@@ -571,7 +571,53 @@ function atualizarResumoDoCursoSelecionado() {
   }
 }
 
-function atualizarCardsLinksBasicos() {
+function hojeISOAluno() {
+  const agora = new Date();
+  const ano = agora.getFullYear();
+  const mes = String(agora.getMonth() + 1).padStart(2, "0");
+  const dia = String(agora.getDate()).padStart(2, "0");
+  return `${ano}-${mes}-${dia}`;
+}
+
+async function buscarAgendamentoEspecialDeHoje() {
+  if (!matriculaSelecionada?.id) return null;
+
+  const { data, error } = await supabase
+    .from("reposicao_agendada")
+    .select(`
+      id,
+      tipo_agendamento,
+      status_agendamento,
+      horario:horario_reposicao_id!inner (
+        data,
+        hora_inicio,
+        professor:professor_id (
+          nome,
+          link_zoom_reposicao
+        )
+      )
+    `)
+    .eq("aluno_id", alunoId)
+    .eq("matricula_id", matriculaSelecionada.id)
+    .eq("cancelado", false)
+    .eq("status_agendamento", "Agendado")
+    .eq("horario.data", hojeISOAluno());
+
+  if (error) {
+    console.error("Erro ao identificar a aula especial de hoje:", error);
+    return null;
+  }
+
+  return (data || [])
+    .filter((item) => item.horario?.professor?.link_zoom_reposicao)
+    .sort((a, b) =>
+      String(a.horario?.hora_inicio || "").localeCompare(
+        String(b.horario?.hora_inicio || "")
+      )
+    )[0] || null;
+}
+
+async function atualizarCardsLinksBasicos() {
   if (!matriculaSelecionada) {
     desabilitarCard(
       btnZoom,
@@ -609,10 +655,17 @@ function atualizarCardsLinksBasicos() {
   const nomeCurso =
     montarNomeCurso(matriculaSelecionada);
 
-  if (matriculaSelecionada.link_zoom) {
+  const agendamentoEspecial =
+    await buscarAgendamentoEspecialDeHoje();
+
+  const linkDaAula =
+    agendamentoEspecial?.horario?.professor?.link_zoom_reposicao ||
+    matriculaSelecionada.link_zoom;
+
+  if (linkDaAula) {
     habilitarCard(
       btnZoom,
-      matriculaSelecionada.link_zoom
+      linkDaAula
     );
 
     const tituloZoom = btnZoom?.querySelector(
@@ -621,12 +674,22 @@ function atualizarCardsLinksBasicos() {
 
     if (tituloZoom) {
       tituloZoom.textContent =
-        "Entrar na aula ao vivo";
+        agendamentoEspecial
+          ? `Entrar na ${String(
+              agendamentoEspecial.tipo_agendamento || "reposição"
+            ).toLowerCase()}`
+          : "Entrar na aula ao vivo";
     }
 
     if (textoCardZoom) {
-      textoCardZoom.textContent =
-        `Acesse rapidamente o link da sua aula online de ${nomeCurso}.`;
+      const nomeProfessora =
+        agendamentoEspecial?.horario?.professor?.nome;
+
+      textoCardZoom.textContent = agendamentoEspecial
+        ? `${agendamentoEspecial.tipo_agendamento || "Reposição"} de hoje${
+            nomeProfessora ? ` com ${nomeProfessora}` : ""
+          }. O link correto já foi selecionado automaticamente.`
+        : `Acesse rapidamente o link da sua aula online de ${nomeCurso}.`;
     }
   } else {
     desabilitarCard(
@@ -828,7 +891,7 @@ async function atualizarCardMaterialEstudo() {
 
 async function atualizarTelaComMatriculaSelecionada() {
   atualizarResumoDoCursoSelecionado();
-  atualizarCardsLinksBasicos();
+  await atualizarCardsLinksBasicos();
 
   if (matriculaSelecionada) {
     salvarContextoDaMatricula(

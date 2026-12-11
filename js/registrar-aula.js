@@ -724,8 +724,9 @@ async function validarParteNaoDuplicada(registros) {
 
 async function carregarMatriculas() {
   const professorId = professorIdLogado();
+  const dataSelecionada = inputDataAula.value;
 
-  const { data, error } = await supabase
+  const { data: matriculasRegulares, error } = await supabase
     .from("matricula")
     .select(`
       id,
@@ -746,7 +747,69 @@ async function carregarMatriculas() {
     return;
   }
 
+  let agendamentosDoDia = [];
+
+  if (dataSelecionada) {
+    const { data: agendamentos, error: erroAgendamentos } = await supabase
+      .from("reposicao_agendada")
+      .select(`
+        id,
+        aula_id,
+        tipo_agendamento,
+        horario:horario_reposicao_id!inner (
+          id,
+          data,
+          professor_id
+        ),
+        matricula:matricula_id!inner (
+          id,
+          materia_id,
+          modulo_id,
+          empresa_cnpj,
+          empresa:empresa_cnpj(nome,tipo_cadastro),
+          aluno:aluno_id(nome),
+          materia:materia_id(nome),
+          modulo:modulo_id(nome)
+        )
+      `)
+      .eq("cancelado", false)
+      .eq("horario.professor_id", professorId)
+      .eq("horario.data", dataSelecionada);
+
+    if (erroAgendamentos) {
+      console.error(
+        "Erro ao carregar reposições atribuídas à professora:",
+        erroAgendamentos
+      );
+    } else {
+      agendamentosDoDia = agendamentos || [];
+    }
+  }
+
+  const matriculasPorId = new Map(
+    (matriculasRegulares || []).map((matricula) => [
+      Number(matricula.id),
+      { ...matricula, agendamento: null }
+    ])
+  );
+
+  agendamentosDoDia.forEach((agendamento) => {
+    if (!agendamento.matricula) return;
+
+    const matriculaId = Number(agendamento.matricula.id);
+    const existente = matriculasPorId.get(matriculaId);
+
+    matriculasPorId.set(matriculaId, {
+      ...(existente || agendamento.matricula),
+      agendamento
+    });
+  });
+
+  const data = [...matriculasPorId.values()];
+
   selectMatricula.innerHTML = `<option value="">Selecione o aluno</option>`;
+  selectEquipeAula.innerHTML = `<option value="">Selecione a equipe</option>`;
+  turmasDisponiveis.clear();
 
   (data || [])
     .sort((a, b) => {
@@ -762,6 +825,15 @@ async function carregarMatriculas() {
       opt.dataset.moduloAtual = m.modulo_id;
       opt.dataset.materiaNome = m.materia?.nome || "Curso não informado";
       opt.dataset.moduloNome = m.modulo?.nome || "Módulo não informado";
+
+      if (m.agendamento) {
+        opt.dataset.agendamentoId = String(m.agendamento.id);
+        opt.dataset.aulaOriginalId = String(m.agendamento.aula_id || "");
+        opt.dataset.tipoAgendamento =
+          m.agendamento.tipo_agendamento || STATUS.REPOSICAO;
+        opt.textContent = `${opt.textContent} — ${opt.dataset.tipoAgendamento} agendada`;
+      }
+
       selectMatricula.appendChild(opt);
 
       if (m.empresa?.tipo_cadastro === "equipe" && m.empresa_cnpj && m.materia_id && m.modulo_id) {
@@ -1277,6 +1349,21 @@ aulaIndividualRadio.addEventListener("change", alternarTipoAula);
 aulaColetivaRadio.addEventListener("change", alternarTipoAula);
 
 inputDataAula.addEventListener("change", async () => {
+  const matriculaAnterior = selectMatricula.value;
+
+  // A lista depende da data: além dos alunos regulares, inclui apenas as
+  // reposições/plantões atribuídos à professora naquele dia.
+  await carregarMatriculas();
+
+  if (
+    matriculaAnterior &&
+    Array.from(selectMatricula.options).some(
+      (opcao) => String(opcao.value) === String(matriculaAnterior)
+    )
+  ) {
+    selectMatricula.value = matriculaAnterior;
+  }
+
   await atualizarParteAutomatica();
 
   if (!ehAulaColetiva() && selectStatusGeral.value === STATUS.REPOSICAO) {
@@ -1296,6 +1383,29 @@ selectMatricula.addEventListener("change", async () => {
 
   const materiaId = opt.dataset.materiaId;
   const moduloAtual = opt.dataset.moduloAtual;
+
+  if (!ehAulaColetiva() && opt.dataset.agendamentoId) {
+    const tipoAgendamento = opt.dataset.tipoAgendamento || STATUS.REPOSICAO;
+
+    if (
+      tipoAgendamento === STATUS.REPOSICAO ||
+      tipoAgendamento === STATUS.AULA_INSTRUMENTAL ||
+      tipoAgendamento === STATUS.PLANTAO_DUVIDAS
+    ) {
+      selectStatusGeral.value = tipoAgendamento;
+      await aplicarRegrasStatusGeral();
+
+      if (opt.dataset.aulaOriginalId) {
+        const existeAulaOriginal = Array.from(aulaOriginalIdGeral.options).some(
+          (opcao) => String(opcao.value) === String(opt.dataset.aulaOriginalId)
+        );
+
+        if (existeAulaOriginal) {
+          aulaOriginalIdGeral.value = opt.dataset.aulaOriginalId;
+        }
+      }
+    }
+  }
   if (ehAulaColetiva()) {
     const jaExiste = matriculasLista.find((a) => String(a.id) === String(id));
 
