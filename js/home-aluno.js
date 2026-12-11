@@ -617,6 +617,66 @@ async function buscarAgendamentoEspecialDeHoje() {
     )[0] || null;
 }
 
+async function buscarHorarioRegularDeHoje() {
+  if (!matriculaSelecionada?.id) return null;
+
+  const diaSemana = new Date().getDay();
+  const { data, error } = await supabase
+    .from("aluno_horario_aula")
+    .select("id, hora_inicio, hora_fim")
+    .eq("aluno_id", alunoId)
+    .eq("matricula_id", matriculaSelecionada.id)
+    .eq("dia_semana", diaSemana)
+    .eq("ativo", true)
+    .order("hora_inicio", { ascending: true });
+
+  if (error) {
+    console.error("Erro ao identificar o horário regular de hoje:", error);
+    return null;
+  }
+
+  const agora = new Date();
+  const minutosAgora = agora.getHours() * 60 + agora.getMinutes();
+
+  return (data || []).find((item) => {
+    const [horaFim, minutoFim] = String(item.hora_fim || "00:00")
+      .slice(0, 5)
+      .split(":")
+      .map(Number);
+    return minutosAgora <= horaFim * 60 + minutoFim + 15;
+  }) || (data || []).at(-1) || null;
+}
+
+function avaliarJanelaDoLink(horario) {
+  if (!horario?.hora_inicio || !horario?.hora_fim) {
+    return { liberado: false, texto: "Nenhuma aula identificada para hoje." };
+  }
+
+  const [hi, mi] = String(horario.hora_inicio).slice(0, 5).split(":").map(Number);
+  const [hf, mf] = String(horario.hora_fim).slice(0, 5).split(":").map(Number);
+  const agora = new Date();
+  const atual = agora.getHours() * 60 + agora.getMinutes();
+  const inicio = hi * 60 + mi;
+  const fim = hf * 60 + mf;
+  const horaLiberacao = `${String(Math.floor((inicio - 10 + 1440) % 1440 / 60)).padStart(2, "0")}:${String((inicio - 10 + 1440) % 60).padStart(2, "0")}`;
+
+  if (atual < inicio - 10) {
+    return {
+      liberado: false,
+      texto: `O link será liberado às ${horaLiberacao}, dez minutos antes da aula.`
+    };
+  }
+
+  if (atual > fim + 15) {
+    return {
+      liberado: false,
+      texto: "O período de acesso desta aula já foi encerrado."
+    };
+  }
+
+  return { liberado: true, texto: "O link está liberado para a aula de hoje." };
+}
+
 async function atualizarCardsLinksBasicos() {
   if (!matriculaSelecionada) {
     desabilitarCard(
@@ -658,11 +718,18 @@ async function atualizarCardsLinksBasicos() {
   const agendamentoEspecial =
     await buscarAgendamentoEspecialDeHoje();
 
+  const horarioRegular = agendamentoEspecial
+    ? null
+    : await buscarHorarioRegularDeHoje();
+
+  const horarioDaAula = agendamentoEspecial?.horario || horarioRegular;
+  const janelaDoLink = avaliarJanelaDoLink(horarioDaAula);
+
   const linkDaAula =
     agendamentoEspecial?.horario?.professor?.link_zoom_reposicao ||
     matriculaSelecionada.link_zoom;
 
-  if (linkDaAula) {
+  if (linkDaAula && janelaDoLink.liberado) {
     habilitarCard(
       btnZoom,
       linkDaAula
@@ -689,13 +756,15 @@ async function atualizarCardsLinksBasicos() {
         ? `${agendamentoEspecial.tipo_agendamento || "Reposição"} de hoje${
             nomeProfessora ? ` com ${nomeProfessora}` : ""
           }. O link correto já foi selecionado automaticamente.`
-        : `Acesse rapidamente o link da sua aula online de ${nomeCurso}.`;
+        : `Aula de hoje: ${String(horarioRegular?.hora_inicio || "").slice(0, 5)} às ${String(horarioRegular?.hora_fim || "").slice(0, 5)}. O link está liberado.`;
     }
   } else {
     desabilitarCard(
       btnZoom,
-      "Aula ao vivo indisponível",
-      `O link da aula ao vivo de ${nomeCurso} ainda não foi cadastrado.`
+      horarioDaAula ? "Link da aula bloqueado" : "Nenhuma aula hoje",
+      linkDaAula
+        ? janelaDoLink.texto
+        : `O link da aula ao vivo de ${nomeCurso} ainda não foi cadastrado.`
     );
   }
 
