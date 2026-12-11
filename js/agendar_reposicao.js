@@ -866,10 +866,20 @@ function renderizarAulasPendentes(aulasLivres, agendamentosAtivos) {
       if (!horario) return;
 
       html += `
-        <li>
-          ${item.tipo_agendamento || "Agendamento"} —
-          ${formatarDataBR(horario.data)} -
-          ${formatarHora(horario.hora_inicio)} às ${formatarHora(horario.hora_fim)}
+        <li style="margin-bottom:10px;">
+          <span>
+            ${item.tipo_agendamento || "Agendamento"} —
+            ${formatarDataBR(horario.data)} -
+            ${formatarHora(horario.hora_inicio)} às ${formatarHora(horario.hora_fim)}
+          </span>
+          <button
+            type="button"
+            class="btnCancelarAgendamento"
+            data-reposicao-id="${item.id}"
+            style="margin-left:8px; padding:5px 9px; border:1px solid #c62828; color:#c62828; background:#fff; border-radius:7px; cursor:pointer; font-size:12px; font-weight:700;"
+          >
+            Cancelar
+          </button>
         </li>
       `;
     });
@@ -882,18 +892,13 @@ function renderizarAulasPendentes(aulasLivres, agendamentosAtivos) {
           style="margin-top:12px; padding:12px; border-radius:10px; background:rgba(255,245,204,0.85); border:1px solid #f1bc32;"
         >
           <p style="margin:0 0 10px 0;">
-            Para cancelar um agendamento, entre em contato com a escola.
+            Ao cancelar antes do início, o horário será liberado automaticamente
+            e a aula original continuará disponível para um novo agendamento.
           </p>
 
-          <a
-            href="${gerarLinkWhatsApp()}"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn"
-            style="display:inline-block; text-decoration:none;"
-          >
-            WhatsApp da escola
-          </a>
+          <p style="margin:0; font-size:12px; opacity:.8;">
+            Se a aula já tiver começado, solicite o cancelamento à escola.
+          </p>
         </div>
       </div>
     `;
@@ -921,6 +926,46 @@ function renderizarAulasPendentes(aulasLivres, agendamentosAtivos) {
 
       renderizarAulasPendentes(aulasLivres, agendamentosAtivos);
       await carregarHorariosDisponiveis();
+    });
+  });
+
+  document.querySelectorAll(".btnCancelarAgendamento").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const reposicaoId = Number(btn.dataset.reposicaoId);
+      const motivo = prompt("Informe o motivo do cancelamento:");
+
+      if (motivo === null) return;
+
+      if (!motivo.trim()) {
+        mostrarMensagem("Informe o motivo do cancelamento.", false);
+        return;
+      }
+
+      if (!confirm("Deseja realmente cancelar este agendamento?")) return;
+
+      btn.disabled = true;
+      btn.textContent = "Cancelando...";
+
+      const { error } = await supabase.rpc("cancelar_reposicao_segura", {
+        p_reposicao_id: reposicaoId,
+        p_motivo: motivo.trim()
+      });
+
+      if (error) {
+        console.error("Erro ao cancelar agendamento:", error);
+        mostrarMensagem(
+          error.message || "Não foi possível cancelar o agendamento.",
+          false
+        );
+        btn.disabled = false;
+        btn.textContent = "Cancelar";
+        return;
+      }
+
+      mostrarMensagem(
+        "Agendamento cancelado. O horário foi liberado para uma nova escolha."
+      );
+      await carregarTudo();
     });
   });
 }
