@@ -1014,6 +1014,28 @@ formEditar.addEventListener("submit", async (e) => {
   const moduloAnteriorId = matriculaAtual.modulo?.id;
   const professorAnteriorId = matriculaAtual.professor?.id;
 
+  if (
+    !modoRematriculaEdicao &&
+    Number(novoProfessorId) !== Number(professorAnteriorId)
+  ) {
+    const professoraNova =
+      professorSel.selectedOptions[0]?.textContent || "a nova professora";
+
+    const confirmarTransferencia = confirm(
+      `Esta alteração transfere permanentemente a matrícula para ${professoraNova}.\n\n` +
+      "Reposições pontuais não exigem esta troca. Deseja continuar com a transferência?"
+    );
+
+    if (!confirmarTransferencia) {
+      professorSel.value = String(professorAnteriorId || "");
+      mostrarMensagem(
+        "Transferência cancelada. A professora regular da matrícula foi mantida.",
+        false
+      );
+      return;
+    }
+  }
+
   // =====================
   // Rematrícula
   // =====================
