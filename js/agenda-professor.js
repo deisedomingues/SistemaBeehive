@@ -126,14 +126,14 @@ function montarDataHoraGoogle(dataISO, hora) {
 }
 
 function montarLinkGoogleAgenda(item, dataISO) {
-  const alunoNome = item.aluno?.nome || "Aluno";
+  const alunoNome = item.aluno?.nome || item.titulo || "Atividade";
   const materiaNome = item.materia?.nome || "Curso";
   const moduloNome = item.modulo?.nome || "Módulo";
 
   const horaInicio = formatarHora(item.hora_inicio);
   const horaFim = formatarHora(item.hora_fim);
 
-  const titulo = `Beehive - ${alunoNome}`;
+  const titulo = `Beehive - ${item.tipo_agenda || "Aula regular"} - ${alunoNome}`;
 
   const detalhes = [
     `Aluno: ${alunoNome}`,
@@ -141,7 +141,9 @@ function montarLinkGoogleAgenda(item, dataISO) {
     `Módulo: ${moduloNome}`,
     `Horário: ${horaInicio} às ${horaFim}`,
     "",
-    "Aula fixa semanal cadastrada no Sistema Beehive."
+    item.tipo_agenda === "Regular"
+      ? "Aula fixa semanal cadastrada no Sistema Beehive."
+      : "Atividade agendada no Sistema Beehive."
   ].join("\n");
 
   const inicioGoogle = montarDataHoraGoogle(dataISO, horaInicio);
@@ -153,7 +155,9 @@ function montarLinkGoogleAgenda(item, dataISO) {
     dates: `${inicioGoogle}/${fimGoogle}`,
     details: detalhes,
     ctz: "America/Sao_Paulo",
-    recur: "RRULE:FREQ=WEEKLY"
+    ...(item.tipo_agenda === "Regular"
+      ? { recur: "RRULE:FREQ=WEEKLY" }
+      : {})
   });
 
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
@@ -257,7 +261,88 @@ async function buscarHorariosPorDia(diaSemana) {
     throw new Error("Erro ao carregar horários da agenda.");
   }
 
-  return data || [];
+  return (data || []).map((item) => ({
+    ...item,
+    tipo_agenda: "Regular"
+  }));
+}
+
+async function buscarAtividadesEspeciais(dataInicial, dataFinal) {
+  const [resultadoReposicoes, resultadoEventos] = await Promise.all([
+    supabase
+      .from("reposicao_agendada")
+      .select(`
+        id,
+        matricula_id,
+        tipo_agendamento,
+        status_agendamento,
+        aluno:aluno_id(id,nome),
+        matricula:matricula_id(
+          materia:materia_id(id,nome),
+          modulo:modulo_id(id,nome)
+        ),
+        horario:horario_reposicao_id!inner(
+          data,
+          hora_inicio,
+          hora_fim,
+          professor_id
+        )
+      `)
+      .eq("cancelado", false)
+      .in("status_agendamento", ["Agendado", "Confirmada"])
+      .eq("horario.professor_id", professorAtualId)
+      .gte("horario.data", dataInicial)
+      .lte("horario.data", dataFinal),
+
+    supabase
+      .from("evento")
+      .select(`
+        id,
+        titulo,
+        data_evento,
+        hora_evento,
+        tipo_evento,
+        materia:materia_id(id,nome),
+        modulo:modulo_id(id,nome)
+      `)
+      .eq("ativo", true)
+      .gte("data_evento", dataInicial)
+      .lte("data_evento", dataFinal)
+      .or(
+        `professor_id.eq.${professorAtualId},professor_responsavel_id.eq.${professorAtualId}`
+      )
+  ]);
+
+  if (resultadoReposicoes.error) throw resultadoReposicoes.error;
+  if (resultadoEventos.error) throw resultadoEventos.error;
+
+  const reposicoes = (resultadoReposicoes.data || []).map((item) => ({
+    id: `reposicao-${item.id}`,
+    reposicao_id: item.id,
+    matricula_id: item.matricula_id,
+    aluno: item.aluno,
+    materia: item.matricula?.materia,
+    modulo: item.matricula?.modulo,
+    data_agenda: item.horario?.data,
+    hora_inicio: item.horario?.hora_inicio,
+    hora_fim: item.horario?.hora_fim,
+    tipo_agenda: item.tipo_agendamento || "Reposição",
+    status_agendamento: item.status_agendamento
+  }));
+
+  const eventos = (resultadoEventos.data || []).map((item) => ({
+    id: `evento-${item.id}`,
+    titulo: item.titulo,
+    aluno: { nome: item.titulo || "Evento" },
+    materia: item.materia,
+    modulo: item.modulo,
+    data_agenda: item.data_evento,
+    hora_inicio: item.hora_evento,
+    hora_fim: item.hora_evento,
+    tipo_agenda: "Evento"
+  }));
+
+  return [...reposicoes, ...eventos];
 }
 
 /* =====================================================
@@ -439,6 +524,16 @@ function criarCardHorario(item, dataISO, opcoes = {}) {
 
   const matriculaId = item.matricula_id;
   const avisoAusencia = item.aviso_ausencia || null;
+  const tipoAgenda = item.tipo_agenda || "Regular";
+  const estilosTipo = {
+    Regular: ["#e8f5e9", "#2e7d32"],
+    Reposição: ["#fff8e1", "#9a6700"],
+    "Plantão de dúvidas": ["#e3f2fd", "#1565c0"],
+    "Aula Instrumental": ["#f3e5f5", "#7b1fa2"],
+    Evento: ["#fff3e0", "#e65100"]
+  };
+  const [fundoTipo, corTipo] = estilosTipo[tipoAgenda] || estilosTipo.Regular;
+  const badgeTipo = `<span style="background:${fundoTipo}; color:${corTipo}; padding:4px 8px; border-radius:999px; font-size:11px; font-weight:800;">${escaparHtml(tipoAgenda)}</span>`;
 
   let htmlStatus = "";
 
@@ -472,6 +567,10 @@ function criarCardHorario(item, dataISO, opcoes = {}) {
         Ver detalhes do aluno
       </a>
     `
+    : "";
+
+  const htmlConfirmar = item.reposicao_id && item.status_agendamento === "Agendado"
+    ? `<button type="button" class="btn-confirmar-reposicao" data-reposicao-id="${escaparHtml(item.reposicao_id)}" style="background:#1565c0;border:0;color:#fff;padding:6px 9px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">Confirmar</button>`
     : "";
 
   let htmlAvisoAusencia = "";
@@ -548,6 +647,8 @@ function criarCardHorario(item, dataISO, opcoes = {}) {
             ${escaparHtml(alunoNome)}
           </strong>
 
+          ${badgeTipo}
+
           ${htmlLinkDetalhes}
         </div>
 
@@ -563,6 +664,7 @@ function criarCardHorario(item, dataISO, opcoes = {}) {
 
       <div style="display:flex; flex-direction:column; gap:7px; align-items:flex-end;">
         ${htmlStatus}
+        ${htmlConfirmar}
 
         <a
           href="${escaparHtml(linkGoogleAgenda)}"
@@ -585,6 +687,28 @@ function criarCardHorario(item, dataISO, opcoes = {}) {
 
     const idMatricula = linkDetalhes.dataset.matriculaId;
     abrirDetalhesAluno(idMatricula);
+  });
+
+  card.querySelector(".btn-confirmar-reposicao")?.addEventListener("click", async (e) => {
+    const botao = e.currentTarget;
+    botao.disabled = true;
+    botao.textContent = "Confirmando...";
+
+    const { error } = await supabase
+      .from("reposicao_agendada")
+      .update({ status_agendamento: "Confirmada" })
+      .eq("id", Number(botao.dataset.reposicaoId));
+
+    if (error) {
+      console.error(error);
+      mostrarMensagem("Não foi possível confirmar o agendamento.", false);
+      botao.disabled = false;
+      botao.textContent = "Confirmar";
+      return;
+    }
+
+    mostrarMensagem("Agendamento confirmado.");
+    await carregarAgenda();
   });
 
   return card;
@@ -692,6 +816,11 @@ async function carregarAgenda() {
   const mapaAvisosAusencia =
     criarMapaAvisosAusencia(avisosAusencia);
 
+  const atividadesEspeciais = await buscarAtividadesEspeciais(
+    hojeISO,
+    dataFinalISO
+  );
+
   const hoje = new Date();
   const diaSemanaHoje = hoje.getDay();
 
@@ -711,8 +840,15 @@ async function carregarAgenda() {
       mapaAvisosAusencia
     );
 
+  const agendaHoje = [
+    ...horariosHojeComAvisos,
+    ...atividadesEspeciais.filter((item) => item.data_agenda === hojeISO)
+  ].sort((a, b) =>
+    String(a.hora_inicio || "").localeCompare(String(b.hora_inicio || ""))
+  );
+
   renderizarHoje(
-    horariosHojeComAvisos,
+    agendaHoje,
     hojeISO
   );
 
@@ -739,10 +875,17 @@ async function carregarAgenda() {
         mapaAvisosAusencia
       );
 
+    const agendaDoDia = [
+      ...horariosComAvisos,
+      ...atividadesEspeciais.filter((item) => item.data_agenda === dataISO)
+    ].sort((a, b) =>
+      String(a.hora_inicio || "").localeCompare(String(b.hora_inicio || ""))
+    );
+
     proximosDias.push({
       dataISO,
       diaSemana,
-      horarios: horariosComAvisos
+      horarios: agendaDoDia
     });
   }
 
