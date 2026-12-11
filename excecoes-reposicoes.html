@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exceções de reposições | Beehive</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/navegacao.css">
+</head>
+<body>
+  <div class="overlay"></div>
+  <main class="container container-resumo">
+    <a href="home-admin.html" class="link-voltar beehive-voltar">← Voltar</a>
+
+    <section class="cabecalho-admin-central">
+      <h1>Exceções de reposições</h1>
+      <p class="subtitulo-admin">
+        Aqui aparecem somente situações que precisam de conferência da administração.
+      </p>
+    </section>
+
+    <section class="card" style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <strong id="contadorExcecoes">Verificando...</strong>
+          <p style="margin:4px 0 0;font-size:12px;color:#666;">
+            Cancelamentos, horários divergentes, agendamentos expirados e professoras sem link.
+          </p>
+        </div>
+        <button id="btnAtualizar" type="button" class="btn" style="width:auto;padding:8px 14px;">
+          Atualizar
+        </button>
+      </div>
+    </section>
+
+    <div id="mensagemExcecoes"></div>
+    <section id="listaExcecoes"></section>
+  </main>
+
+  <script type="module" src="js/excecoes-reposicoes.js"></script>
+</body>
+</html>
