@@ -1,5 +1,6 @@
 import { supabase } from "./supabase.js";
 import { exigirAdmin } from "./guard.js";
+import { iniciarOcorrenciasProfessor } from "./ocorrencias-professor.js?v=1";
 
 await exigirAdmin();
 
@@ -103,45 +104,6 @@ const boxExpandirAulasProfessor =
 const btnExpandirAulasProfessor =
   document.getElementById("btnExpandirAulasProfessor");
 
-const btnMostrarFormOcorrencia =
-  document.getElementById("btnMostrarFormOcorrencia");
-
-const formOcorrenciaProfessor =
-  document.getElementById("formOcorrenciaProfessor");
-
-const ocorrenciaData =
-  document.getElementById("ocorrenciaData");
-
-const ocorrenciaTipo =
-  document.getElementById("ocorrenciaTipo");
-
-const ocorrenciaGravidade =
-  document.getElementById("ocorrenciaGravidade");
-
-const ocorrenciaMotivo =
-  document.getElementById("ocorrenciaMotivo");
-
-const ocorrenciaProvidencia =
-  document.getElementById("ocorrenciaProvidencia");
-
-const ocorrenciaDescricao =
-  document.getElementById("ocorrenciaDescricao");
-
-const btnCancelarOcorrencia =
-  document.getElementById("btnCancelarOcorrencia");
-
-const btnSalvarOcorrencia =
-  document.getElementById("btnSalvarOcorrencia");
-
-const listaOcorrenciasProfessor =
-  document.getElementById("listaOcorrenciasProfessor");
-
-const boxExpandirOcorrenciasProfessor =
-  document.getElementById("boxExpandirOcorrenciasProfessor");
-
-const btnExpandirOcorrenciasProfessor =
-  document.getElementById("btnExpandirOcorrenciasProfessor");
-
 /* =====================================================
    3. ESTADO
 ===================================================== */
@@ -150,11 +112,9 @@ let professorAtual = null;
 let cursosProfessor = [];
 let matriculasProfessor = [];
 let aulasProfessor = [];
-let ocorrenciasProfessor = [];
 
 let alunosExpandido = false;
 let aulasExpandido = false;
-let ocorrenciasExpandido = false;
 
 /* =====================================================
    4. CONSTANTES
@@ -707,39 +667,6 @@ async function carregarAulasProfessor() {
   aulasProfessor = data || [];
 
   return aulasProfessor;
-}
-
-async function carregarOcorrenciasProfessor() {
-  const { data, error } = await supabase
-    .from("professor_ocorrencia")
-    .select("*")
-    .eq("professor_id", professorId)
-    .order("data_ocorrencia", { ascending: false })
-    .order("id", { ascending: false });
-
-  if (error) {
-    console.error(
-      "Erro ao carregar ocorrências do professor:",
-      error
-    );
-
-    if (listaOcorrenciasProfessor) {
-      listaOcorrenciasProfessor.innerHTML = `
-        <p style="font-size:13px; color:#b71c1c;">
-          Não foi possível carregar as ocorrências. Verifique se a
-          tabela professor_ocorrencia possui as colunas esperadas.
-        </p>
-      `;
-    }
-
-    ocorrenciasProfessor = [];
-
-    return [];
-  }
-
-  ocorrenciasProfessor = data || [];
-
-  return ocorrenciasProfessor;
 }
 
 /* =====================================================
@@ -1659,170 +1586,6 @@ function renderAulasProfessor() {
 }
 
 /* =====================================================
-   11. RENDERIZAÇÃO — OCORRÊNCIAS
-===================================================== */
-
-function renderOcorrenciasProfessor() {
-  if (!listaOcorrenciasProfessor) {
-    return;
-  }
-
-  if (!ocorrenciasProfessor.length) {
-    listaOcorrenciasProfessor.innerHTML = `
-      <p style="font-size:13px; opacity:0.85;">
-        Nenhuma ocorrência registrada para este professor.
-      </p>
-    `;
-
-    if (boxExpandirOcorrenciasProfessor) {
-      boxExpandirOcorrenciasProfessor.style.display =
-        "none";
-    }
-
-    return;
-  }
-
-  const limite =
-    ocorrenciasExpandido
-      ? ocorrenciasProfessor.length
-      : 3;
-
-  const visiveis =
-    ocorrenciasProfessor.slice(0, limite);
-
-  listaOcorrenciasProfessor.innerHTML = visiveis
-    .map((ocorrencia) => {
-      const data = formatarDataBR(
-        ocorrencia.data_ocorrencia ||
-        ocorrencia.data ||
-        ocorrencia.created_at?.slice(0, 10)
-      );
-
-      const tipo =
-        ocorrencia.tipo ||
-        ocorrencia.tipo_ocorrencia ||
-        "Ocorrência";
-
-      const gravidade =
-        ocorrencia.gravidade ||
-        "Observação";
-
-      const motivo =
-        ocorrencia.motivo || "";
-
-      const providencia =
-        ocorrencia.providencia || "";
-
-      const descricao =
-        ocorrencia.descricao ||
-        ocorrencia.observacao ||
-        "";
-
-      return `
-        <div
-          style="
-            padding:10px 0;
-            border-bottom:1px solid #e6dfcf;
-          "
-        >
-
-          <div
-            style="
-              display:flex;
-              justify-content:space-between;
-              gap:10px;
-              flex-wrap:wrap;
-            "
-          >
-            <strong>
-              ${escaparHtml(data)}
-              —
-              ${escaparHtml(tipo)}
-            </strong>
-
-            <span
-              style="
-                font-size:12px;
-                font-weight:700;
-              "
-            >
-              ${escaparHtml(gravidade)}
-            </span>
-          </div>
-
-          ${
-            motivo
-              ? `
-                <div
-                  style="
-                    font-size:13px;
-                    margin-top:5px;
-                  "
-                >
-                  <b>Motivo:</b>
-                  ${escaparHtml(motivo)}
-                </div>
-              `
-              : ""
-          }
-
-          ${
-            providencia
-              ? `
-                <div
-                  style="
-                    font-size:13px;
-                    margin-top:5px;
-                  "
-                >
-                  <b>Providência:</b>
-                  ${escaparHtml(providencia)}
-                </div>
-              `
-              : ""
-          }
-
-          ${
-            descricao
-              ? `
-                <div
-                  style="
-                    font-size:12px;
-                    opacity:0.85;
-                    margin-top:5px;
-                  "
-                >
-                  ${escaparHtml(descricao)}
-                </div>
-              `
-              : ""
-          }
-
-        </div>
-      `;
-    })
-    .join("");
-
-  if (
-    boxExpandirOcorrenciasProfessor &&
-    btnExpandirOcorrenciasProfessor
-  ) {
-    if (ocorrenciasProfessor.length <= 3) {
-      boxExpandirOcorrenciasProfessor.style.display =
-        "none";
-    } else {
-      boxExpandirOcorrenciasProfessor.style.display =
-        "block";
-
-      btnExpandirOcorrenciasProfessor.textContent =
-        ocorrenciasExpandido
-          ? "Ver menos ocorrências"
-          : "Ver mais ocorrências";
-    }
-  }
-}
-
-/* =====================================================
    12. EXCLUSÃO DE AULAS
 ===================================================== */
 
@@ -2053,133 +1816,6 @@ async function excluirAulaColetiva(
 }
 
 /* =====================================================
-   13. OCORRÊNCIA — FORMULÁRIO
-===================================================== */
-
-function prepararFormOcorrencia() {
-  if (ocorrenciaData) {
-    ocorrenciaData.value = hojeISO();
-  }
-}
-
-function abrirFormOcorrencia() {
-  if (!formOcorrenciaProfessor) {
-    return;
-  }
-
-  formOcorrenciaProfessor.style.display =
-    "block";
-
-  prepararFormOcorrencia();
-
-  formOcorrenciaProfessor.scrollIntoView({
-    behavior: "smooth",
-    block: "center"
-  });
-}
-
-function fecharFormOcorrencia() {
-  if (!formOcorrenciaProfessor) {
-    return;
-  }
-
-  formOcorrenciaProfessor.reset();
-
-  formOcorrenciaProfessor.style.display =
-    "none";
-
-  prepararFormOcorrencia();
-}
-
-async function salvarOcorrencia(event) {
-  event.preventDefault();
-
-  const dataOcorrencia =
-    ocorrenciaData?.value;
-
-  const tipo =
-    ocorrenciaTipo?.value;
-
-  const gravidade =
-    ocorrenciaGravidade?.value;
-
-  const motivo =
-    ocorrenciaMotivo?.value?.trim();
-
-  const providencia =
-    ocorrenciaProvidencia?.value?.trim();
-
-  const descricao =
-    ocorrenciaDescricao?.value?.trim();
-
-  if (
-    !dataOcorrencia ||
-    !tipo ||
-    !gravidade ||
-    !motivo ||
-    !providencia ||
-    !descricao
-  ) {
-    mostrarMensagem(
-      "Preencha todos os campos da ocorrência.",
-      false
-    );
-
-    return;
-  }
-
-  if (btnSalvarOcorrencia) {
-    btnSalvarOcorrencia.disabled = true;
-    btnSalvarOcorrencia.textContent =
-      "Salvando...";
-  }
-
-  const payload = {
-    professor_id: professorId,
-    data_ocorrencia: dataOcorrencia,
-    tipo,
-    gravidade,
-    motivo,
-    providencia,
-    descricao
-  };
-
-  const { error } = await supabase
-    .from("professor_ocorrencia")
-    .insert(payload);
-
-  if (btnSalvarOcorrencia) {
-    btnSalvarOcorrencia.disabled = false;
-    btnSalvarOcorrencia.textContent =
-      "Salvar ocorrência";
-  }
-
-  if (error) {
-    console.error(
-      "Erro ao salvar ocorrência:",
-      error
-    );
-
-    mostrarMensagem(
-      "Erro ao salvar ocorrência. Confira se a tabela professor_ocorrencia tem as colunas: professor_id, data_ocorrencia, tipo, gravidade, motivo, providencia e descricao.",
-      false
-    );
-
-    return;
-  }
-
-  mostrarMensagem(
-    "Ocorrência salva com sucesso!"
-  );
-
-  fecharFormOcorrencia();
-
-  await carregarOcorrenciasProfessor();
-
-  renderOcorrenciasProfessor();
-}
-
-/* =====================================================
    14. INICIAR
 ===================================================== */
 
@@ -2188,8 +1824,6 @@ async function init() {
     subtituloProfessor.textContent =
       "Carregando informações...";
   }
-
-  prepararFormOcorrencia();
 
   await carregarProfessor();
 
@@ -2200,14 +1834,13 @@ async function init() {
   await carregarCursosProfessor();
   await carregarMatriculasProfessor();
   await carregarAulasProfessor();
-  await carregarOcorrenciasProfessor();
+  await iniciarOcorrenciasProfessor(professorId);
 
   renderProfessor();
   renderIndicadores();
   renderCursosProfessor();
   renderAlunosProfessor();
   renderAulasProfessor();
-  renderOcorrenciasProfessor();
 
   if (
     subtituloProfessor &&
@@ -2315,35 +1948,6 @@ btnExpandirAulasProfessor?.addEventListener(
     aulasExpandido = !aulasExpandido;
 
     renderAulasProfessor();
-  }
-);
-
-btnMostrarFormOcorrencia?.addEventListener(
-  "click",
-  () => {
-    abrirFormOcorrencia();
-  }
-);
-
-btnCancelarOcorrencia?.addEventListener(
-  "click",
-  () => {
-    fecharFormOcorrencia();
-  }
-);
-
-formOcorrenciaProfessor?.addEventListener(
-  "submit",
-  salvarOcorrencia
-);
-
-btnExpandirOcorrenciasProfessor?.addEventListener(
-  "click",
-  () => {
-    ocorrenciasExpandido =
-      !ocorrenciasExpandido;
-
-    renderOcorrenciasProfessor();
   }
 );
 

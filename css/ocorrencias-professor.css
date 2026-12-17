@@ -1,0 +1,20 @@
+.ocorrencias-filtros, .ocorrencias-indicadores {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr)); gap:10px; margin:12px 0;
+}
+.ocorrencias-indicadores > div { padding:12px; background:#fffdf5; border:1px solid #e6dfcf; border-radius:10px; }
+.ocorrencias-indicadores small { display:block; font-size:12px; color:#5b5344; }
+.ocorrencias-indicadores strong { display:block; font-size:24px; margin-top:4px; }
+.ocorrencias-nota { font-size:12px; color:#5b5344; line-height:1.5; }
+.ocorrencias-falta { border:1px solid #e6d599; border-radius:10px; padding:12px; margin:14px 0; min-width:0; }
+.ocorrencias-falta[hidden], #ocSelecaoAulas[hidden] { display:none !important; }
+.ocorrencias-linha { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin:10px 0; }
+.ocorrencias-linha button { width:auto; padding:7px 12px; }
+.ocorrencias-horario { display:flex; align-items:flex-start; gap:9px; border:1px solid #e6dfcf; padding:9px; border-radius:8px; margin:6px 0; cursor:pointer; }
+.ocorrencias-horario input { width:auto; flex:none; margin:3px 0; }
+.ocorrencias-horario span { overflow-wrap:anywhere; }
+.ocorrencias-horario:has(input:checked) { background:#fff0c2; border-color:#d4ab37; }
+.ocorrencia-item { padding:12px 0; border-bottom:1px solid #e6dfcf; overflow-wrap:anywhere; }
+.ocorrencia-item p { margin:5px 0; font-size:13px; }
+.ocorrencia-item .ocorrencias-linha { margin:0 0 6px; }
+.ocorrencias-acoes { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+.ocorrencias-acoes button { width:auto; padding:6px 12px; }

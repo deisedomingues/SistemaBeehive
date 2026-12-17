@@ -12,6 +12,7 @@
     content="width=device-width, initial-scale=1.0"
   />
   <link rel="stylesheet" href="css/navegacao.css">
+  <link rel="stylesheet" href="css/ocorrencias-professor.css?v=1">
 </head>
 
 <body>
@@ -303,6 +304,19 @@
         acompanhamento administrativo/financeiro: Presente, Ausente com
         aula gravada, Reposição, Aula Instrumental e Plantão de dúvidas.
       </p>
+      <hr style="margin:18px 0; border:0; border-top:1px solid #e6dfcf;">
+      <h3>Indicadores de ocorrências</h3>
+      <div class="ocorrencias-filtros">
+        <label>Data inicial <input id="ocFiltroInicio" type="date"></label>
+        <label>Data final <input id="ocFiltroFim" type="date"></label>
+        <label>Tipo <select id="ocFiltroTipo"><option value="">Todas as ocorrências</option></select></label>
+        <label>Gravidade <select id="ocFiltroGravidade"><option value="">Todas</option></select></label>
+      </div>
+      <div id="ocIndicadores" class="ocorrencias-indicadores" aria-live="polite"></div>
+      <p id="ocNotaIndicadores" class="ocorrencias-nota"></p>
+      <div id="ocFaltasPorDia"></div>
+      <a href="#ocorrenciasProfessor">Ver ocorrências do período</a>
+
     </section>
 
     <!-- ================================
@@ -498,7 +512,7 @@
     ================================= -->
 
     <section
-      class="card"
+      class="card" id="ocorrenciasProfessor"
       style="margin-bottom:16px;"
     >
 
@@ -647,16 +661,32 @@
             margin-top:12px;
           "
         >
-          Motivo
+          <span id="ocRotuloMotivo">Motivo</span>
 
           <textarea
             id="ocorrenciaMotivo"
             rows="3"
             required
             style="margin-top:6px;"
-            placeholder="Ex: faltou porque estava doente"
+            placeholder="Informe o motivo da ocorrência"
           ></textarea>
         </label>
+
+        <fieldset id="ocCamposFalta" hidden class="ocorrencias-falta">
+          <legend>Detalhes da falta</legend>
+          <label>Apresentou atestado médico?
+            <select id="ocAtestado"><option value="">Selecione</option><option value="sim">Sim</option><option value="nao">Não</option></select>
+          </label>
+          <div id="ocSelecaoAulas">
+            <div class="ocorrencias-linha">
+              <strong>Aulas previstas para a data</strong>
+              <button id="ocSelecionarTodas" type="button" class="btn-secundario">Selecionar todas</button>
+            </div>
+            <p id="ocAvisoAgenda" class="ocorrencias-nota" role="status"></p>
+            <div id="ocListaHorarios"></div>
+            <p id="ocTotalSelecionadas" aria-live="polite"></p>
+          </div>
+        </fieldset>
 
         <label
           style="
@@ -760,8 +790,9 @@
 
   <script
     type="module"
-    src="js/detalhes-professor-admin.js"
+    src="js/detalhes-professor-admin.js?v=3"
   ></script>
 
 </body>
 </html>
+
