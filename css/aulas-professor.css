@@ -1,0 +1,25 @@
+.card-proxima-aula {
+  grid-column: 1 / -1;
+  padding: 16px;
+  margin-bottom: 12px;
+  background: #fffdf4;
+  border: 1px solid #e5be48;
+  border-radius: 12px;
+  color: #392c00;
+  min-width: 0;
+}
+.card-proxima-aula h2 { margin: 0 0 10px; font-size: 1.1rem; color: #392c00; }
+.proxima-aula-item { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.proxima-aula-item + .proxima-aula-item { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e8d9ad; }
+.proxima-aula-item strong { font-size: 1.12rem; }
+.card-proxima-aula p { margin: 0; color: #4e4530; font-size: .9rem; }
+.proxima-aula-status { font-weight: 700; }
+.btn-ingressar-aula {
+  display: inline-flex; justify-content: center; align-items: center;
+  background: #f5c842; color: #392c00; text-decoration: none;
+  font-weight: 700; padding: 9px 13px; border-radius: 8px;
+  box-sizing: border-box; min-height: 40px; font-size: .85rem;
+}
+.btn-ingressar-aula:hover { background: #eebc24; color: #392c00; }
+.btn-ingressar-aula:focus-visible { outline: 2px solid #392c00; outline-offset: 3px; }
+.aviso-ingresso-aula { display: inline-block; color: #665b3b; font-size: .8rem; font-weight: 600; }

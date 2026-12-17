@@ -16,6 +16,7 @@
   >
   <link rel="stylesheet" href="css/cabecalho-departamento.css">
   <link rel="stylesheet" href="css/home-professor.css">
+  <link rel="stylesheet" href="css/aulas-professor.css?v=1">
 </head>
 
 <body>
@@ -58,6 +59,11 @@
       id="painelProfessorCards"
       class="painel-professor-cards"
     >
+
+    <section id="cardProximaAula" class="card-proxima-aula" aria-labelledby="tituloProximaAula">
+      <h2 id="tituloProximaAula">🎥 Ingressar na próxima aula</h2>
+      <div data-proxima-aula aria-live="polite"><p>Consultando agenda...</p></div>
+    </section>
 
       <!-- REGISTRAR AULA -->
       <a
@@ -287,8 +293,9 @@
 
   <script
     type="module"
-    src="js/home-professor.js?v=2"
+    src="js/home-professor.js?v=3"
   ></script>
 
 </body>
 </html>
+

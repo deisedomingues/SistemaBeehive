@@ -1,5 +1,6 @@
 import { supabase } from "./supabase.js";
 import { exigirProfessor } from "./guard.js";
+import { iniciarAtualizacaoCard } from "./aulas-professor.js?v=1";
 
 await exigirProfessor();
 
@@ -684,6 +685,7 @@ async function carregarProfessor() {
   }
 
   professorLogado = data;
+  iniciarAtualizacaoCard(professorId);
 
   if (saudacao) {
     saudacao.textContent =

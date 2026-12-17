@@ -1,5 +1,6 @@
 import { supabase } from "./supabase.js";
 import { exigirProfessor } from "./guard.js";
+import { buscarHorariosPorDia, buscarAtividadesEspeciais, buscarAulasRegistradasNaData, aplicarStatusDeRegistro, buscarAvisosAusenciaNoPeriodo, criarMapaAvisosAusencia, aplicarAvisosAusencia, criarAcessoAula, dataAgenda, diaAgenda, carregarProximaAula, iniciarAtualizacaoCard } from "./aulas-professor.js?v=1";
 
 await exigirProfessor();
 
@@ -67,12 +68,7 @@ function escaparHtml(texto) {
    DATAS
 ===================================================== */
 function obterDataHojeLocalISO() {
-  const hoje = new Date();
-  const ano = hoje.getFullYear();
-  const mes = String(hoje.getMonth() + 1).padStart(2, "0");
-  const dia = String(hoje.getDate()).padStart(2, "0");
-
-  return `${ano}-${mes}-${dia}`;
+  return dataAgenda();
 }
 
 function formatarDataBR(dataISO) {
@@ -93,15 +89,7 @@ function diaSemanaBancoAPartirDaData(data) {
 }
 
 function obterDataISOComOffset(diasParaSomar) {
-  const data = new Date();
-  data.setHours(12, 0, 0, 0);
-  data.setDate(data.getDate() + diasParaSomar);
-
-  const ano = data.getFullYear();
-  const mes = String(data.getMonth() + 1).padStart(2, "0");
-  const dia = String(data.getDate()).padStart(2, "0");
-
-  return `${ano}-${mes}-${dia}`;
+  return dataAgenda(diasParaSomar);
 }
 
 function obterNomeDiaPorDataISO(dataISO) {
@@ -131,7 +119,7 @@ function montarLinkGoogleAgenda(item, dataISO) {
   const moduloNome = item.modulo?.nome || "Módulo";
 
   const horaInicio = formatarHora(item.hora_inicio);
-  const horaFim = formatarHora(item.hora_fim);
+  const horaFim = formatarHora(item.hora_fim) || formatarHora(item.hora_inicio);
 
   const titulo = `Beehive - ${item.tipo_agenda || "Aula regular"} - ${alunoNome}`;
 
@@ -217,290 +205,6 @@ async function obterProfessorAtualId() {
   return Number(professor.id);
 }
 
-/* =====================================================
-   BUSCAR HORÁRIOS
-===================================================== */
-async function buscarHorariosPorDia(diaSemana) {
-  if (!diaSemana || diaSemana < 1 || diaSemana > 6) {
-    return [];
-  }
-
-  const { data, error } = await supabase
-    .from("aluno_horario_aula")
-    .select(`
-      id,
-      aluno_id,
-      matricula_id,
-      materia_id,
-      modulo_id,
-      professor_id,
-      dia_semana,
-      hora_inicio,
-      hora_fim,
-      ativo,
-      aluno:aluno_id (
-        id,
-        nome
-      ),
-      materia:materia_id (
-        id,
-        nome
-      ),
-      modulo:modulo_id (
-        id,
-        nome
-      )
-    `)
-    .eq("professor_id", professorAtualId)
-    .eq("dia_semana", diaSemana)
-    .eq("ativo", true)
-    .order("hora_inicio", { ascending: true });
-
-  if (error) {
-    console.error("Erro ao buscar horários:", error);
-    throw new Error("Erro ao carregar horários da agenda.");
-  }
-
-  return (data || []).map((item) => ({
-    ...item,
-    tipo_agenda: "Regular"
-  }));
-}
-
-async function buscarAtividadesEspeciais(dataInicial, dataFinal) {
-  const [resultadoReposicoes, resultadoEventos] = await Promise.all([
-    supabase
-      .from("reposicao_agendada")
-      .select(`
-        id,
-        matricula_id,
-        tipo_agendamento,
-        status_agendamento,
-        aluno:aluno_id(id,nome),
-        matricula:matricula_id(
-          materia:materia_id(id,nome),
-          modulo:modulo_id(id,nome)
-        ),
-        horario:horario_reposicao_id!inner(
-          data,
-          hora_inicio,
-          hora_fim,
-          professor_id
-        )
-      `)
-      .eq("cancelado", false)
-      .in("status_agendamento", ["Agendado", "Confirmada"])
-      .eq("horario.professor_id", professorAtualId)
-      .gte("horario.data", dataInicial)
-      .lte("horario.data", dataFinal),
-
-    supabase
-      .from("evento")
-      .select(`
-        id,
-        titulo,
-        data_evento,
-        hora_evento,
-        tipo_evento,
-        materia:materia_id(id,nome),
-        modulo:modulo_id(id,nome)
-      `)
-      .eq("ativo", true)
-      .gte("data_evento", dataInicial)
-      .lte("data_evento", dataFinal)
-      .or(
-        `professor_id.eq.${professorAtualId},professor_responsavel_id.eq.${professorAtualId}`
-      )
-  ]);
-
-  if (resultadoReposicoes.error) throw resultadoReposicoes.error;
-  if (resultadoEventos.error) throw resultadoEventos.error;
-
-  const reposicoes = (resultadoReposicoes.data || []).map((item) => ({
-    id: `reposicao-${item.id}`,
-    reposicao_id: item.id,
-    matricula_id: item.matricula_id,
-    aluno: item.aluno,
-    materia: item.matricula?.materia,
-    modulo: item.matricula?.modulo,
-    data_agenda: item.horario?.data,
-    hora_inicio: item.horario?.hora_inicio,
-    hora_fim: item.horario?.hora_fim,
-    tipo_agenda: item.tipo_agendamento || "Reposição",
-    status_agendamento: item.status_agendamento
-  }));
-
-  const eventos = (resultadoEventos.data || []).map((item) => ({
-    id: `evento-${item.id}`,
-    titulo: item.titulo,
-    aluno: { nome: item.titulo || "Evento" },
-    materia: item.materia,
-    modulo: item.modulo,
-    data_agenda: item.data_evento,
-    hora_inicio: item.hora_evento,
-    hora_fim: item.hora_evento,
-    tipo_agenda: "Evento"
-  }));
-
-  return [...reposicoes, ...eventos];
-}
-
-/* =====================================================
-   BUSCAR AULAS REGISTRADAS
-===================================================== */
-async function buscarAulasRegistradasNaData(dataISO) {
-  const { data, error } = await supabase
-    .from("aula")
-    .select(`
-      id,
-      data_aula,
-      matricula_id,
-      professor_id,
-      status,
-      parte
-    `)
-    .eq("professor_id", professorAtualId)
-    .eq("data_aula", dataISO);
-
-  if (error) {
-    console.error("Erro ao buscar aulas registradas:", error);
-    throw new Error("Erro ao verificar aulas registradas.");
-  }
-
-  return data || [];
-}
-
-/*
-  Essa função marca "registrada" respeitando casos em que
-  o mesmo aluno tem duas aulas no mesmo dia.
-
-  Exemplo:
-  Horários:
-  10:00-10:40
-  10:40-11:20
-
-  Se existe só 1 aula registrada naquele dia para aquela matrícula,
-  só o primeiro horário aparece como registrado.
-*/
-function aplicarStatusDeRegistro(horarios, aulasRegistradas) {
-  const horariosOrdenados = [...horarios].sort((a, b) => {
-    const horaA = String(a.hora_inicio || "");
-    const horaB = String(b.hora_inicio || "");
-
-    if (horaA === horaB) {
-      return String(a.aluno?.nome || "").localeCompare(String(b.aluno?.nome || ""));
-    }
-
-    return horaA.localeCompare(horaB);
-  });
-
-  const aulasPorMatricula = {};
-
-  (aulasRegistradas || []).forEach((aula) => {
-    const chave = String(aula.matricula_id);
-
-    if (!aulasPorMatricula[chave]) {
-      aulasPorMatricula[chave] = [];
-    }
-
-    aulasPorMatricula[chave].push(aula);
-  });
-
-  Object.keys(aulasPorMatricula).forEach((chave) => {
-    aulasPorMatricula[chave].sort((a, b) => {
-      const parteA = Number(a.parte || 1);
-      const parteB = Number(b.parte || 1);
-      return parteA - parteB;
-    });
-  });
-
-  const contadorUsoPorMatricula = {};
-
-  return horariosOrdenados.map((horario) => {
-    const chave = String(horario.matricula_id);
-    const aulasDaMatricula = aulasPorMatricula[chave] || [];
-
-    const indiceUso = contadorUsoPorMatricula[chave] || 0;
-    const aulaCorrespondente = aulasDaMatricula[indiceUso];
-
-    let registrada = false;
-    let aulaId = null;
-    let statusAula = null;
-
-    if (aulaCorrespondente) {
-      registrada = true;
-      aulaId = aulaCorrespondente.id;
-      statusAula = aulaCorrespondente.status || null;
-      contadorUsoPorMatricula[chave] = indiceUso + 1;
-    }
-
-    return {
-      ...horario,
-      registrada,
-      aula_id: aulaId,
-      status_aula: statusAula
-    };
-  });
-}
-
-
-/* =====================================================
-   AVISOS DE AUSÊNCIA
-===================================================== */
-async function buscarAvisosAusenciaNoPeriodo(dataInicial, dataFinal) {
-  const { data, error } = await supabase
-    .from("aviso_ausencia")
-    .select(`
-      id,
-      aluno_id,
-      matricula_id,
-      horario_aula_id,
-      professor_id,
-      data_aula,
-      hora_inicio,
-      hora_fim,
-      justificativa,
-      tipo_solicitacao,
-      dentro_prazo_reposicao,
-      antecedencia_minutos,
-      status,
-      criado_em
-    `)
-    .eq("professor_id", professorAtualId)
-    .eq("status", "pendente")
-    .gte("data_aula", dataInicial)
-    .lte("data_aula", dataFinal);
-
-  if (error) {
-    console.error("Erro ao buscar avisos de ausência:", error);
-    throw new Error("Erro ao carregar avisos de ausência.");
-  }
-
-  return data || [];
-}
-
-function criarMapaAvisosAusencia(avisos) {
-  const mapa = new Map();
-
-  (avisos || []).forEach((aviso) => {
-    const chave = `${Number(aviso.horario_aula_id)}|${aviso.data_aula}`;
-    mapa.set(chave, aviso);
-  });
-
-  return mapa;
-}
-
-function aplicarAvisosAusencia(horarios, dataISO, mapaAvisos) {
-  return (horarios || []).map((horario) => {
-    const chave = `${Number(horario.id)}|${dataISO}`;
-
-    return {
-      ...horario,
-      aviso_ausencia: mapaAvisos.get(chave) || null
-    };
-  });
-}
-
 function textoSolicitacaoAusencia(tipo) {
   return tipo === "reposicao"
     ? "Aluno prefere reposição"
@@ -518,7 +222,7 @@ function criarCardHorario(item, dataISO, opcoes = {}) {
   const moduloNome = item.modulo?.nome || "Módulo não informado";
 
   const horaInicio = formatarHora(item.hora_inicio);
-  const horaFim = formatarHora(item.hora_fim);
+  const horaFim = formatarHora(item.hora_fim) || formatarHora(item.hora_inicio);
 
   const linkGoogleAgenda = montarLinkGoogleAgenda(item, dataISO);
 
@@ -665,6 +369,7 @@ function criarCardHorario(item, dataISO, opcoes = {}) {
       <div style="display:flex; flex-direction:column; gap:7px; align-items:flex-end;">
         ${htmlStatus}
         ${htmlConfirmar}
+        <div class="acesso-aula-agenda"></div>
 
         <a
           href="${escaparHtml(linkGoogleAgenda)}"
@@ -679,6 +384,8 @@ function criarCardHorario(item, dataISO, opcoes = {}) {
 
     ${htmlAvisoAusencia}
   `;
+
+  card.querySelector(".acesso-aula-agenda").append(criarAcessoAula(item, dataISO));
 
   const linkDetalhes = card.querySelector(".link-detalhes-aluno");
 
@@ -809,7 +516,7 @@ async function carregarAgenda() {
     próximos dias.
   */
   const avisosAusencia = await buscarAvisosAusenciaNoPeriodo(
-    hojeISO,
+    professorAtualId, hojeISO,
     dataFinalISO
   );
 
@@ -817,15 +524,15 @@ async function carregarAgenda() {
     criarMapaAvisosAusencia(avisosAusencia);
 
   const atividadesEspeciais = await buscarAtividadesEspeciais(
-    hojeISO,
+    professorAtualId, hojeISO,
     dataFinalISO
   );
 
   const hoje = new Date();
-  const diaSemanaHoje = hoje.getDay();
+  const diaSemanaHoje = diaAgenda(hojeISO);
 
-  const horariosHoje = await buscarHorariosPorDia(diaSemanaHoje);
-  const aulasHoje = await buscarAulasRegistradasNaData(hojeISO);
+  const horariosHoje = await buscarHorariosPorDia(professorAtualId, diaSemanaHoje);
+  const aulasHoje = await buscarAulasRegistradasNaData(professorAtualId, hojeISO);
 
   const horariosHojeComStatus =
     aplicarStatusDeRegistro(
@@ -862,11 +569,8 @@ async function carregarAgenda() {
 
     const diaSemana = diaSemanaBancoAPartirDaData(dataObj);
 
-    if (diaSemana === 0) {
-      continue;
-    }
 
-    const horarios = await buscarHorariosPorDia(diaSemana);
+    const horarios = await buscarHorariosPorDia(professorAtualId, diaSemana);
 
     const horariosComAvisos =
       aplicarAvisosAusencia(
@@ -901,6 +605,7 @@ btnAtualizarAgenda.addEventListener("click", async () => {
     btnAtualizarAgenda.textContent = "Atualizando...";
 
     await carregarAgenda();
+    void carregarProximaAula(professorAtualId);
 
     mostrarMensagem("Agenda atualizada com sucesso!", true);
   } catch (erro) {
@@ -917,6 +622,7 @@ btnAtualizarAgenda.addEventListener("click", async () => {
 ===================================================== */
 try {
   professorAtualId = await obterProfessorAtualId();
+  iniciarAtualizacaoCard(professorAtualId);
   await carregarAgenda();
 } catch (erro) {
   console.error("Erro ao iniciar agenda:", erro);
@@ -929,3 +635,4 @@ try {
 
   listaProximosDias.innerHTML = "";
 }
+

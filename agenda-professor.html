@@ -6,6 +6,7 @@
   <link rel="stylesheet" href="css/style.css" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="css/navegacao.css">
+  <link rel="stylesheet" href="css/aulas-professor.css?v=1">
 </head>
 <body>
 
@@ -33,6 +34,11 @@
       <p class="subtitulo-admin">
         Aulas regulares, reposições, plantões, instrumentais e eventos em um só lugar.
       </p>
+    </section>
+
+    <section id="cardProximaAula" class="card-proxima-aula" aria-labelledby="tituloProximaAula">
+      <h2 id="tituloProximaAula">🎥 Ingressar na próxima aula</h2>
+      <div data-proxima-aula aria-live="polite"><p>Consultando agenda...</p></div>
     </section>
 
     <section class="card" style="margin-bottom:14px; padding:12px;">
@@ -80,7 +86,8 @@
 
   </main>
 
-  <script type="module" src="js/agenda-professor.js"></script>
+  <script type="module" src="js/agenda-professor.js?v=2"></script>
 
 </body>
 </html>
+
