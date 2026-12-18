@@ -601,7 +601,7 @@ async function buscarAgendamentoEspecialDeHoje() {
     .eq("aluno_id", alunoId)
     .eq("matricula_id", matriculaSelecionada.id)
     .eq("cancelado", false)
-    .eq("status_agendamento", "Agendado")
+    .in("status_agendamento", ["Agendado", "Confirmada"])
     .eq("horario.data", hojeISOAluno());
 
   if (error) {
