@@ -1,6 +1,6 @@
 import { supabase } from "./supabase.js";
 import { exigirProfessor } from "./guard.js";
-import { buscarHorariosPorDia, buscarAtividadesEspeciais, buscarAulasRegistradasNaData, aplicarStatusDeRegistro, buscarAvisosAusenciaNoPeriodo, criarMapaAvisosAusencia, aplicarAvisosAusencia, criarAcessoAula, dataAgenda, diaAgenda, carregarProximaAula, iniciarAtualizacaoCard } from "./aulas-professor.js?v=1";
+import { buscarHorariosPorDia, buscarAtividadesEspeciais, buscarAulasRegistradasNaData, aplicarStatusDeRegistro, buscarAvisosAusenciaNoPeriodo, criarMapaAvisosAusencia, aplicarAvisosAusencia, criarAcessoAula, dataAgenda, diaAgenda, carregarProximaAula, iniciarAtualizacaoCard } from "./aulas-professor.js?v=2";
 
 await exigirProfessor();
 
@@ -531,7 +531,7 @@ async function carregarAgenda() {
   const hoje = new Date();
   const diaSemanaHoje = diaAgenda(hojeISO);
 
-  const horariosHoje = await buscarHorariosPorDia(professorAtualId, diaSemanaHoje);
+  const horariosHoje = await buscarHorariosPorDia(professorAtualId, diaSemanaHoje, hojeISO);
   const aulasHoje = await buscarAulasRegistradasNaData(professorAtualId, hojeISO);
 
   const horariosHojeComStatus =
@@ -570,7 +570,7 @@ async function carregarAgenda() {
     const diaSemana = diaSemanaBancoAPartirDaData(dataObj);
 
 
-    const horarios = await buscarHorariosPorDia(professorAtualId, diaSemana);
+    const horarios = await buscarHorariosPorDia(professorAtualId, diaSemana, dataISO);
 
     const horariosComAvisos =
       aplicarAvisosAusencia(

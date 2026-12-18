@@ -1,6 +1,6 @@
 import { supabase } from "./supabase.js";
 import { exigirProfessor } from "./guard.js";
-import { iniciarAtualizacaoCard } from "./aulas-professor.js?v=1";
+import { iniciarAtualizacaoCard } from "./aulas-professor.js?v=2";
 
 await exigirProfessor();
 

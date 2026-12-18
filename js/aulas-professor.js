@@ -1,6 +1,21 @@
 import { supabase } from "./supabase.js";
 
-export async function buscarHorariosPorDia(professorAtualId, diaSemana) {
+// A disponibilidade semanal não comprova que o aluno está matriculado.
+export function matriculaVigente(matricula, dataISO) {
+  return matricula?.ativa === true &&
+    (!dataISO || ((!matricula.data_inicio || matricula.data_inicio <= dataISO) &&
+      (!matricula.data_fim || matricula.data_fim >= dataISO)));
+}
+
+export function horarioRegularValido(item, dataISO) {
+  const m = item.matricula;
+  return matriculaVigente(m, dataISO) &&
+    String(m.aluno_id) === String(item.aluno_id) &&
+    String(m.materia_id) === String(item.materia_id) &&
+    String(m.professor_id) === String(item.professor_id);
+}
+
+export async function buscarHorariosPorDia(professorAtualId, diaSemana, dataISO) {
   if (diaSemana != null && (!diaSemana || diaSemana < 1 || diaSemana > 6)) {
     return [];
   }
@@ -18,7 +33,7 @@ export async function buscarHorariosPorDia(professorAtualId, diaSemana) {
       hora_inicio,
       hora_fim,
       ativo,
-      matricula:matricula_id(link_zoom),
+      matricula:matricula_id!inner(link_zoom,ativa,data_inicio,data_fim,aluno_id,materia_id,professor_id),
       aluno:aluno_id (
         id,
         nome
@@ -34,6 +49,7 @@ export async function buscarHorariosPorDia(professorAtualId, diaSemana) {
     `)
     .eq("professor_id", professorAtualId)
     .eq("ativo", true)
+    .eq("matricula.ativa", true)
     .order("hora_inicio", { ascending: true });
   if (diaSemana != null) consulta = consulta.eq("dia_semana", diaSemana);
   const { data, error } = await consulta;
@@ -43,7 +59,7 @@ export async function buscarHorariosPorDia(professorAtualId, diaSemana) {
     throw new Error("Erro ao carregar horários da agenda.");
   }
 
-  return (data || []).map((item) => ({
+  return (data || []).filter(item => horarioRegularValido(item, dataISO)).map((item) => ({
     ...item,
     tipo_agenda: "Regular",
     link_aula: item.matricula?.link_zoom
@@ -57,10 +73,12 @@ export async function buscarAtividadesEspeciais(professorAtualId, dataInicial, d
       .select(`
         id,
         matricula_id,
+        aluno_id,
         tipo_agendamento,
         status_agendamento,
         aluno:aluno_id(id,nome),
-        matricula:matricula_id(
+        matricula:matricula_id!inner(
+          ativa,data_inicio,data_fim,aluno_id,
           materia:materia_id(id,nome),
           modulo:modulo_id(id,nome)
         ),
@@ -73,6 +91,7 @@ export async function buscarAtividadesEspeciais(professorAtualId, dataInicial, d
         )
       `)
       .eq("cancelado", false)
+      .eq("matricula.ativa", true)
       .in("status_agendamento", ["Agendado", "Confirmada"])
       .eq("horario.professor_id", professorAtualId)
       .gte("horario.data", dataInicial)
@@ -101,7 +120,10 @@ export async function buscarAtividadesEspeciais(professorAtualId, dataInicial, d
   if (resultadoReposicoes.error) throw resultadoReposicoes.error;
   if (resultadoEventos.error) throw resultadoEventos.error;
 
-  const reposicoes = (resultadoReposicoes.data || []).map((item) => ({
+  const reposicoes = (resultadoReposicoes.data || []).filter(item =>
+    matriculaVigente(item.matricula, item.horario?.data) &&
+    String(item.matricula.aluno_id) === String(item.aluno_id)
+  ).map((item) => ({
     id: `reposicao-${item.id}`,
     reposicao_id: item.id,
     matricula_id: item.matricula_id,
@@ -437,7 +459,7 @@ export async function carregarProximaAula(professorId) {
     const mapa = criarMapaAvisosAusencia(avisos);
     diasCarregados = Array.from({length: 8}, (_, offset) => {
       const dataISO = dataAgenda(offset, agora);
-      let horarios = regulares.filter(a => Number(a.dia_semana) === diaAgenda(dataISO));
+      let horarios = regulares.filter(a => Number(a.dia_semana) === diaAgenda(dataISO) && horarioRegularValido(a, dataISO));
       if (!offset) horarios = aplicarStatusDeRegistro(horarios, registradas.filter(a => !["reposição", "reposicao", "plantão", "plantao", "instrumental", "experimental"].includes(String(a.status || "").toLowerCase())));
       horarios = aplicarAvisosAusencia(horarios, dataISO, mapa);
       return {dataISO, horarios: [...horarios, ...especiais.filter(a => a.data_agenda === dataISO)]};
